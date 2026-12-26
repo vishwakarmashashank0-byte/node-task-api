@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Node Task API — Frontend</title>
+<style>
+body{font-family:system-ui,sans-serif;background:linear-gradient(135deg,#0f172a,#14532d);color:#17202b;margin:0;padding:32px 16px;min-height:100vh}
+.card{max-width:720px;margin:auto;background:#fff;border-radius:20px;padding:28px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+h1{margin:0 0 6px}p{color:#64748b}.row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+input,select{flex:1;padding:12px;border:1px solid #dbe2ef;border-radius:10px;font:inherit;min-width:140px}
+button{padding:12px 18px;border:0;border-radius:10px;background:#16a34a;color:#fff;font-weight:700;cursor:pointer}
+button.secondary{background:#e2e8f0;color:#17202b}.del{background:#fee2e2;color:#b91c1c;padding:7px 12px}
+li{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid #eef2f7}
+.done{text-decoration:line-through;color:#94a3b8}.badge{background:#dcfce7;color:#15803d;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700}
+#error{color:#b91c1c;font-weight:600}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>Node Task API</h1>
+<p>Advanced learning frontend: JWT login, search, pagination and validation errors. I am currently learning backend development.</p>
+<div class="row"><input id="email" value="demo@example.com"><input id="password" type="password" value="demo1234"><button onclick="login()">Login</button></div>
+<div class="row"><input id="search" placeholder="Search tasks…" oninput="page=1;load()"><select id="priority"><option value="medium">Medium</option><option value="low">Low</option><option value="high">High</option></select></div>
+<div class="row"><input id="title" placeholder="New task title (3-100 chars)…"><button onclick="add()">Add Task</button></div>
+<p id="status">Not logged in. Reading tasks is public; writing needs JWT.</p><p id="error"></p>
+<ul id="list"></ul>
+<div class="row"><button class="secondary" onclick="prev()">Previous</button><span id="pageInfo"></span><button class="secondary" onclick="next()">Next</button></div>
+</div>
+<script>
+var BASE='http://localhost:3000';
+var token=localStorage.getItem('token')||'';
+var page=1,totalPages=1;
+function headers(){var h={'Content-Type':'application/json'};if(token)h.Authorization='Bearer '+token;return h;}
+function showError(e){document.getElementById('error').textContent=e||'';}
+async function request(path,opts){
+  var r=await fetch(BASE+path,Object.assign({headers:headers()},opts||{}));
+  var data=await r.json().catch(function(){return {};});
+  if(!r.ok)throw new Error((data.error&&data.error.message)||('Request failed '+r.status));
+  return data;
+}
+async function login(){
+  try{var d=await request('/api/auth/login',{method:'POST',body:JSON.stringify({email:document.getElementById('email').value,password:document.getElementById('password').value})});
+  token=d.token;localStorage.setItem('token',token);document.getElementById('status').textContent='Logged in as '+d.user.email;showError('');load();}
+  catch(e){showError(e.message);}
+}
+async function load(){
+  try{var q=encodeURIComponent(document.getElementById('search').value);
+  var d=await request('/api/tasks?q='+q+'&page='+page+'&limit=5');
+  var tasks=d.data||d;totalPages=(d.pagination&&d.pagination.totalPages)||1;
+  document.getElementById('pageInfo').textContent='Page '+page+' of '+totalPages;
+  document.getElementById('list').innerHTML=tasks.map(function(t){return '<li><span class="'+(t.done?'done':'')+'">'+t.title+' <span class="badge">'+(t.priority||'medium')+'</span></span><button class="del" onclick="del('+t.id+')">Delete</button></li>';}).join('')||'<li>No tasks found.</li>';showError('');}
+  catch(e){showError(e.message);}
+}
+async function add(){
+  try{await request('/api/tasks',{method:'POST',body:JSON.stringify({title:document.getElementById('title').value,priority:document.getElementById('priority').value,done:false})});document.getElementById('title').value='';load();}
+  catch(e){showError(e.message);}
+}
+async function del(id){try{await request('/api/tasks/'+id,{method:'DELETE'});load();}catch(e){showError(e.message);}}
+function prev(){if(page>1){page--;load();}}
+function next(){if(page<totalPages){page++;load();}}
+load();
+</script>
+</body>
+</html>
